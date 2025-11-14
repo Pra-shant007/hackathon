@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FitCoach AI - Virtual Training Coach</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+    <script defer scr="java.js"></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+            font-family: 'Roboto', sans-serif;
+            color: #333;
+            margin: 0;
+            padding: 0;
+        }
+        .container-fluid {
+            padding: 30px;
+        }
+        h1, h4, h5 {
+            font-weight: 500;
+            color: #ecf0f1;
+        }
+        p {
+            color: #bdc3c7;
+        }
+        #video-container {
+            position: relative;
+            max-width: 100%;
+            height: auto;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+            border: 2px solid rgba(255,255,255,0.1);
+        }
+        #video, #canvas {
+            width: 100%;
+            height: auto;
+            display: block;
+            border-radius: 18px;
+        }
+        #feedback {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 12px 18px;
+            border-radius: 12px;
+            font-size: 16px;
+            min-width: 280px;
+            box-shadow: 0 6px 15px rgba(0,0,0,0.6);
+            z-index: 10;
+            backdrop-filter: blur(10px);
+        }
+        .sidebar {
+            background: #ffffff;
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            border: 1px solid #e9ecef;
+        }
+        .sidebar h4, .sidebar h5 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+        }
+        .btn-custom {
+            border-radius: 30px;
+            font-weight: 600;
+            transition: all 0.4s ease;
+            border: none;
+            padding: 12px 20px;
+            font-size: 16px;
+        }
+        .btn-custom:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+        }
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            background: #f8f9fa;
+        }
+        .progress-bar {
+            background: linear-gradient(90deg, #27ae60, #2ecc71);
+        }
+        .error { color: #e74c3c; }
+        .good { color: #27ae60; }
+        .warning { color: #f39c12; }
+        .form-select, .form-check-input {
+            border-radius: 10px;
+            border: 1px solid #ced4da;
+        }
+        .form-select:focus, .form-check-input:focus {
+            box-shadow: 0 0 0 0.2rem rgba(52, 152, 219, 0.25);
+        }
+        hr {
+            border: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #bdc3c7, transparent);
+            margin: 25px 0;
+        }
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: #bdc3c7;
+            font-size: 14px;
+        }
+        .sidebar .card h5 {
+            color: #34495e;
+        }
+        .sidebar p {
+            color: #7f8c8d;
+            font-weight: 400;
+        }
+        .sidebar ul li {
+            color: #34495e;
+            font-size: 14px;
+        }
+    </style>c
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-lg-8">
+                <h1 class="mb-4"><i class="fas fa-dumbbell"></i> FitCoach AI</h1>
+                <p class="mb-4">Real-time AI-powered form correction for your workouts. Stand in front of your camera and get instant feedback!</p>
+                <div id="video-container" class="mb-4 row">
+                    <div class="col-6">
+                        <video id="video" autoplay playsinline></video>
+                    </div>
+                    <div class="col-6 position-relative">
+                        <canvas id="canvas"></canvas>
+                        <div id="feedback"><i class="fas fa-info-circle"></i> Select an exercise and start coaching!</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="sidebar">
+                    <h4><i class="fas fa-cogs"></i> Controls</h4>
+                    <div class="mb-3">
+                        <label for="exercise" class="form-label fw-bold">Exercise</label>
+                        <select id="exercise" class="form-select">
+                            <option value="squats">Squats</option>
+                            <option value="pushups">Push-ups</option>
+                            <option value="planks">Planks</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="audioToggle" class="form-label fw-bold">Audio Feedback</label>
+                        <input type="checkbox" id="audioToggle" checked class="form-check-input">
+                    </div>
+                    <button id="startBtn" class="btn btn-success btn-custom w-100 mb-3"><i class="fas fa-play"></i> Start Coaching</button>
+                    <button id="stopBtn" class="btn btn-danger btn-custom w-100" disabled><i class="fas fa-stop"></i> Stop</button>
+                    
+                    <hr>
+                    <h5><i class="fas fa-tachometer-alt"></i> Summary</h5>
+                    <p><strong>Reps:</strong> <span id="reps" class="fw-bold text-primary">0</span></p>
+                    <p><strong>Errors:</strong> <span id="errors" class="fw-bold text-danger">0</span></p>
+                    <p><strong>Time:</strong> <span id="timer" class="fw-bold">00:00</span></p>
+                    <p><strong>Status:</strong> <span id="status" class="good fw-bold">Idle</span></p>
+                    
+                    <hr>
+                    <h5><i class="fas fa-book"></i> Instructions</h5>
+                    <ul class="list-unstyled">
+                        <li><strong>Squats:</strong> Feet shoulder-width, lower until thighs parallel, keep back straight.</li>
+                        <li><strong>Push-ups:</strong> Hands shoulder-width, body in straight line, lower chest to ground.</li>
+                        <li><strong>Planks:</strong> Forearms on ground, body straight, hold position.</li>
+                        <li>Ensure good lighting and full body in frame.</li>
+                    </ul>
+
+                    <hr>
+                    <div class="card p-3">
+                        <h5><i class="fas fa-chart-line"></i> Session Progress</h5>
+                        <canvas id="progressChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <p>&copy; 2023 FitCoach AI. All rights reserved. Powered by MediaPipe.</p>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const feedback = document.getElementById('feedback');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const exerciseSelect = document.getElementById('exercise');
+        const audioToggle = document.getElementById('audioToggle');
+        const repsEl = document.getElementById('reps');
+        const errorsEl = document.getElementById('errors');
+        const timerEl = document.getElementById('timer');
+        const statusEl = document.getElementById('status');
+        const progressChartCanvas = document.getElementById('progressChart');
+
+        // MediaPipe Pose
+        const pose = new Pose({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`});
+        pose.setOptions({
+            modelComplexity: 1,
+            smoothLandmarks: true,
+            enableSegmentation: false,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+        pose.onResults(onResults);
+
+        // State
+        let camera, animationId;
+        let isCoaching = false;
+        let reps = 0, errors = 0;
+        let startTime, timerInterval;
+        let lastHipY = null, lastElbowY = null, plankStart = null;
+        let errorCooldown = 0;
+        let audioContext;
+        let phase = 'up'; // For rep counting phases
+
+        // Chart
+        const progressChart = new Chart(progressChartCanvas, {
+            type: 'bar',
+            data: {
+                labels: ['Reps', 'Errors'],
+                datasets: [{
+                    label: 'Count',
+                    data: [0, 0],
+                    backgroundColor: ['#27ae60', '#e74c3c']
+                }]
+            },
+            options: { 
+                responsive: true, 
+                scales: { 
+                    y: { beginAtZero: true, grid: { color: '#ecf0f1' } },
+                    x: { grid: { color: '#ecf0f1' } }
+                },
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+
+        // Init camera
+        async function initCamera() {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = stream;
+            camera = new Camera(video, {
+                onFrame: async () => await pose.send({image: video}),
+                width: 320,
+                height: 240
+            });
+            camera.start();
+        }
+
+        // Draw results
+        function onResults(results) {
+            ctx.save();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+            if (results.poseLandmarks) {
+                drawConnectors(ctx, results.poseLandmarks, POSE_CONNECTIONS, {color: '#00FF00', lineWidth: 2});
+                drawLandmarks(ctx, results.poseLandmarks, {color: '#FF0000', lineWidth: 1, radius: 2});
+                if (isCoaching) detectErrors(results.poseLandmarks);
+            }
+            ctx.restore();
+        }
+
+        // Error detection
+        function detectErrors(landmarks) {
+            const exercise = exerciseSelect.value;
+            let message = 'Good form!';
+            let isError = false;
+
+            if (exercise === 'squats') {
+                const leftHip = landmarks[23], rightHip = landmarks[24], leftKnee = landmarks[25], rightKnee = landmarks[26];
+                const leftShoulder = landmarks[11], rightShoulder = landmarks[12];
+                const hipAvgY = (leftHip.y + rightHip.y) / 2;
+                const shoulderMidY = (leftShoulder.y + rightShoulder.y) / 2;
+                const backAngle = Math.atan2(hipAvgY - shoulderMidY, (leftHip.x + rightHip.x)/2 - (leftShoulder.x + rightShoulder.x)/2) * 180 / Math.PI;
+                const isBackStraight = Math.abs(backAngle - 90) < 15;
+                const kneesAligned = (leftKnee.x > leftHip.x) && (rightKnee.x < rightHip.x);
+
+                if (hipAvgY < 0.6 && phase === 'up') {
+                    phase = 'down';
+                } else if (hipAvgY > 0.6 && phase === 'down') {
+                    phase = 'up';
+                    reps++;
+                }
+
+                if (!isBackStraight) { message = 'Straighten your back!'; isError = true; }
+                else if (!kneesAligned) { message = 'Keep knees aligned!'; isError = true; }
+            } else if (exercise === 'pushups') {
+                const leftElbow = landmarks[13], rightElbow = landmarks[14], leftShoulder = landmarks[11], rightShoulder = landmarks[12];
+                const elbowAvgY = (leftElbow.y + rightElbow.y) / 2;
+                const shoulderAvgY = (leftShoulder.y + rightShoulder.y) / 2;
+                const isBodyStraight = Math.abs(elbowAvgY - shoulderAvgY) < 0.1;
+
+                if (lastElbowY !== null && lastElbowY < 0.7 && elbowAvgY > 0.7) reps++;
+                lastElbowY = elbowAvgY;
+
+                if (!isBodyStraight) { message = 'Keep body straight!'; isError = true; }
+            } else if (exercise === 'planks') {
+                const leftHip = landmarks[23], rightHip = landmarks[24];
+                const hipAvgY = (leftHip.y + rightHip.y) / 2;
+                if (plankStart === null && hipAvgY > 0.5) plankStart = Date.now();
+                if (plankStart && hipAvgY < 0.5) { reps = Math.floor((Date.now() - plankStart) / 1000); plankStart = null; }
+
+                if (hipAvgY < 0.5) { message = 'Hold plank position!'; isError = true; }
+            }
+
+            statusEl.textContent = message;
+            statusEl.className = isError ? 'error' : 'good';
+            repsEl.textContent = reps;
+            progressChart.data.datasets[0].data = [reps, errors];
+            progressChart.update();
+
+            if (isError && errorCooldown <= 0) {
+                errors++;
+                errorsEl.textContent = errors;
+                showFeedback(message, isError);
+                if (audioToggle.checked) playBeep();
+                errorCooldown = 60;
+            }
+            if (errorCooldown > 0) errorCooldown--;
+        }
+
+        // Feedback
+        function showFeedback(msg, isError) {
+            feedback.innerHTML = `<i class="fas fa-${isError ? 'exclamation-triangle' : 'check-circle'}"></i> ${msg}`;
+            feedback.style.background = isError ? 'rgba(231, 76, 60, 0.9)' : 'rgba(39, 174, 96, 0.9)';
+        }
+
+        // Beep
+        function playBeep() {
+            if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioContext.createOscillator(), gain = audioContext.createGain();
+            osc.connect(gain); gain.connect(audioContext.destination);
+            osc.frequency.value = 800; gain.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+            osc.start(); osc.stop(audioContext.currentTime + 0.5);
+        }
+
+        // Timer
+        function startTimer() {
+            startTime = Date.now();
+            timerInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                timerEl.textContent = `${Math.floor(elapsed / 60).toString().padStart(2, '0')}:${(elapsed % 60).toString().padStart(2, '0')}`;
+            }, 1000);
+        }
+
+        // Events
+        startBtn.addEventListener('click', async () => {
+            if (!camera) await initCamera();
+            isCoaching = true;
+            startBtn.disabled = true; stopBtn.disabled = false;
+            feedback.innerHTML = `<i class="fas fa-play"></i> Coaching for ${exerciseSelect.value}. Go!`;
+            statusEl.textContent = 'Active'; statusEl.className = 'good';
+            reps = 0; errors = 0; lastHipY = null; lastElbowY = null; plankStart = null; phase = 'up';
+            repsEl.textContent = 0; errorsEl.textContent = 0;
+            startTimer();
+        });
+
+        stopBtn.addEventListener('click', () => {
+            isCoaching = false;
+            startBtn.disabled = false; stopBtn.disabled = true;
+            clearInterval(timerInterval);
+            statusEl.textContent = 'Stopped'; statusEl.className = 'warning';
+            feedback.innerHTML = `<i class="fas fa-stop"></i> Session ended.`;
+            if (camera) camera.stop();
+        });
+
+        exerciseSelect.addEventListener('change', () => {
+            if (isCoaching) alert('Stop current session before changing exercise.');
+        });
+
+        window.addEventListener('load', () => {
+            canvas.width = 320;
+            canvas.height = 240;
+        });
+    </script>
+</body>
+</html>
